@@ -38,6 +38,39 @@
   </div>
 </div>
 
+<div id="keyDlg" role="dialog" aria-modal="true" aria-labelledby="keyTitle">
+  <div class="dlg">
+    <button class="x" id="keyX" aria-label="إغلاق">✕</button>
+    <h2 id="keyTitle">ربط مفتاح Anthropic</h2>
+    <p class="lead">يحتاج التحليل مفتاحاً شخصياً منك. الحصول عليه يستغرق دقيقتين:</p>
+    <ol class="steps">
+      <li>افتح <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> وسجّل الدخول أو أنشئ حساباً.</li>
+      <li>تأكد من وجود رصيد في حسابك (قسم الفوترة Billing)، فبدونه يرفض الطلب.</li>
+      <li>افتح <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">صفحة المفاتيح</a> واضغط <b>Create key</b>، وسمِّه مثلاً <b>royal-eye</b>.</li>
+      <li>انسخ المفتاح فوراً، فهو يظهر <b>مرة واحدة فقط</b>.</li>
+      <li>ارجع إلى هنا والصقه في الحقل التالي.</li>
+    </ol>
+    <label for="keyIn">المفتاح</label>
+    <div class="inrow">
+      <input id="keyIn" type="password" dir="ltr" placeholder="sk-ant-..." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button class="chip2" id="keyEye" type="button">إظهار</button>
+      <button class="chip2" id="keyPaste" type="button">لصق</button>
+    </div>
+    <label for="modelSel">النموذج</label>
+    <select id="modelSel">
+      <option value="claude-haiku-5-5">Haiku 5.5 — أسرع وأرخص (مناسب للبث)</option>
+      <option value="claude-sonnet-5-5">Sonnet 5.5 — أدق في التسعير والأصالة</option>
+    </select>
+    <div id="keyMsg" aria-live="polite"></div>
+    <p class="note">يُحفظ المفتاح في متصفح هذا الجهاز فقط ويُرسل إلى Anthropic وحدها. حدّد سقف إنفاق من لوحة Anthropic لأن البث المتواصل يستهلك رصيداً.</p>
+    <div class="acts">
+      <button class="main" id="keySave" type="button">اختبار وحفظ</button>
+      <button id="keyForce" type="button" style="display:none">حفظ بدون اختبار</button>
+      <button id="keyDel" type="button" style="display:none">حذف المفتاح</button>
+    </div>
+  </div>
+</div>
+
 <script src="app.js"></script>
 </body>
 </html>

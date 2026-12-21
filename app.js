@@ -78,14 +78,22 @@ function cfgGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function cfgSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 // المفتاح يُحفظ في هذا المتصفح فقط ولا يُكتب في الملفات ولا يُرفع إلى GitHub
 let API_KEY=cfgGet('eye_key'), MODEL=cfgGet('eye_model')||'claude-haiku-5-5';
-function askCfg(){
-  const k=prompt('مفتاح Anthropic API (يبدأ بـ sk-ant-)\nيُحفظ على هذا الجهاز فقط:',API_KEY);
-  if(k===null) return;
-  API_KEY=k.trim(); cfgSet('eye_key',API_KEY);
-  const m=prompt('النموذج:\nclaude-haiku-5-5 = أسرع وأرخص (مناسب للبث)\nclaude-sonnet-5-5 = أدق في التسعير والأصالة',MODEL);
-  if(m!==null&&m.trim()){ MODEL=m.trim(); cfgSet('eye_model',MODEL); }
+const KEY_MODELS=['claude-haiku-5-5','claude-sonnet-5-5'];
+function keyMsg(t,k){ const m=$('#keyMsg'); m.textContent=t||''; m.className=k||''; }
+function openKey(){
+  $('#keyIn').value=API_KEY; $('#keyIn').type='password'; $('#keyEye').textContent='إظهار';
+  const sel=$('#modelSel');
+  if(!KEY_MODELS.includes(MODEL)&&![...sel.options].some(o=>o.value===MODEL)){ const o=document.createElement('option'); o.value=o.textContent=MODEL; sel.appendChild(o); }
+  sel.value=MODEL; keyMsg('');
+  $('#keyForce').style.display='none'; $('#keyDel').style.display=API_KEY?'':'none';
+  $('#keyDlg').style.display='flex';
+}
+function closeKey(){ $('#keyDlg').style.display='none'; }
+function commitKey(k,m){
+  API_KEY=k; MODEL=m; cfgSet('eye_key',k); cfgSet('eye_model',m);
   lastSent=0; sentGray=null; setStatus('تم حفظ الإعداد','ready');
 }
+const askCfg=openKey;
 function buildPrompt(known){
   let t=PROMPT;
   if(PRICES_TABLE.trim()) t+='\nجدول أسعار السوق المرجعي (فضّله على تقديرك عند التطابق):\n'+PRICES_TABLE.trim();
@@ -226,24 +234,30 @@ function crop(b){
   cx.drawImage(cap,x,y,w,h,(96-w*s)/2,(96-h*s)/2,w*s,h*s);
   return c.toDataURL('image/jpeg',.6);
 }
-async function api({image,known}){
-  if(!API_KEY) throw new Error('اضغط ⚙ وأدخل مفتاح Anthropic');
+async function callClaude(key,model,maxTokens,content){
   let r;
   try{
     r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
-      headers:{'content-type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:MODEL,max_tokens:3000,messages:[{role:'user',content:[
-        {type:'image',source:{type:'base64',media_type:'image/jpeg',data:image.split(',')[1]}},
-        {type:'text',text:buildPrompt(known)}]}]})});
+      headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model,max_tokens:maxTokens,messages:[{role:'user',content}]})});
   }catch(e){ throw new Error('تعذّر الاتصال بالإنترنت أو بـ Anthropic'); }
   const t=await r.text(); let j=null; try{ j=JSON.parse(t); }catch(e){}
   if(!r.ok||!j){
-    if(r.status===401) throw new Error('مفتاح Anthropic غير صحيح — اضغط ⚙');
+    const m=j&&j.error&&j.error.message||'';
+    if(r.status===401) throw new Error('المفتاح غير صحيح — تأكد أنك نسخته كاملاً');
+    if(r.status===403) throw new Error('المفتاح لا يملك صلاحية — أنشئ مفتاحاً جديداً');
     if(r.status===429) throw new Error('تجاوزت الحد المسموح — خفّض السرعة أو انتظر قليلاً');
     if(r.status===529||r.status===503) throw new Error('خدمة Anthropic مشغولة — ستعاد المحاولة');
-    throw new Error((j&&j.error&&j.error.message)||('خطأ '+r.status));
+    if(/credit|balance|billing/i.test(m)) throw new Error('رصيد الحساب غير كافٍ — أضف رصيداً من قسم Billing');
+    throw new Error(m||('خطأ '+r.status));
   }
-  const text=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
+  return (j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
+}
+async function api({image,known}){
+  if(!API_KEY) throw new Error('اضغط ⚙ وأدخل مفتاح Anthropic');
+  const text=await callClaude(API_KEY,MODEL,3000,[
+    {type:'image',source:{type:'base64',media_type:'image/jpeg',data:image.split(',')[1]}},
+    {type:'text',text:buildPrompt(known)}]);
   const m=text.match(/\{[\s\S]*\}/);
   if(!m) return {items:[]};
   try{ return JSON.parse(m[0]); }catch(e){ throw new Error('ردّ النموذج غير مكتمل — ستعاد المحاولة'); }
@@ -323,6 +337,30 @@ function renderList(){
 
 /* ---------- الأزرار ---------- */
 $('#cfgBtn').onclick=askCfg;
+$('#keyX').onclick=closeKey;
+$('#keyDlg').onclick=e=>{ if(e.target.id==='keyDlg') closeKey(); };
+$('#keyEye').onclick=()=>{ const i=$('#keyIn'), show=i.type==='password'; i.type=show?'text':'password'; $('#keyEye').textContent=show?'إخفاء':'إظهار'; };
+$('#keyPaste').onclick=async()=>{
+  try{ $('#keyIn').value=(await navigator.clipboard.readText()).trim(); keyMsg(''); }
+  catch(e){ keyMsg('تعذّر اللصق التلقائي — اضغط مطولاً داخل الحقل واختر "لصق"','err'); }
+};
+$('#keySave').onclick=async()=>{
+  const k=$('#keyIn').value.trim(), m=$('#modelSel').value, btn=$('#keySave');
+  if(!k){ keyMsg('الصق المفتاح أولاً','err'); return; }
+  if(/\s/.test(k)){ keyMsg('المفتاح يحتوي مسافات — انسخه من جديد','err'); return; }
+  btn.disabled=true; $('#keyForce').style.display='none'; keyMsg('جاري اختبار المفتاح…');
+  try{
+    await callClaude(k,m,16,[{type:'text',text:'أجب بكلمة واحدة: تم'}]);
+    commitKey(k,m); keyMsg('✓ المفتاح يعمل وتم حفظه','ok'); setTimeout(closeKey,900);
+  }catch(e){
+    keyMsg(e.message+(k.startsWith('sk-ant-')?'':' (المفتاح عادةً يبدأ بـ sk-ant-)'),'err');
+    $('#keyForce').style.display='';
+  }
+  btn.disabled=false;
+};
+$('#keyForce').onclick=()=>{ commitKey($('#keyIn').value.trim(),$('#modelSel').value); closeKey(); };
+$('#keyDel').onclick=()=>{ if(!confirm('حذف المفتاح من هذا الجهاز؟')) return; commitKey('',MODEL); closeKey(); setStatus('حُذف المفتاح'); };
+if(!API_KEY) setTimeout(openKey,500);   // أول مرة: تُفتح النافذة بخطوات الحصول على المفتاح
 $('#scanBtn').onclick=()=>{ lastSent=0; sentGray=null; scan(); };
 $('#liveBtn').onclick=e=>{ running=!running; e.target.classList.toggle('on',running); e.target.textContent=running?'● مباشر':'⏸ متوقف'; };
 $('#speedBtn').onclick=e=>{ gi=(gi+1)%gaps.length; e.target.textContent='السرعة: '+gapNames[gi]; };
